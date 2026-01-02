@@ -1,4 +1,4 @@
-import { Injectable,ConflictException } from "@nestjs/common";
+import { Injectable,ConflictException, UnauthorizedException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 
@@ -33,5 +33,24 @@ export class AuthService {
             email: savedUser.email,
         }
 
+    }
+
+    async login(email:string, password:string){
+        const user = await this.userRepository.findOne({where:{email}});
+
+        if(!user){
+            throw new UnauthorizedException('Invalid credentials');
+        }
+
+        const isMacthed = await this.passwordService.verifyPassword(user.password, password);
+
+        if(!isMacthed){
+            throw new UnauthorizedException('Invalid credentials');
+        }
+
+        return {
+            messsage: 'Login successful',
+            token: 'your-auth-token',
+        }
     }
 }
