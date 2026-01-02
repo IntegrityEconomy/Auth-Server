@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { EntitiesModule } from './entities/entities.module.js';
+import { ServicesModule } from './services/services.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { EntitiesModule } from './entities/entities.module.js';
       inject: [ConfigService],
     }),
     EntitiesModule,
+    ServicesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
