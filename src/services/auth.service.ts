@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 
 import { User } from "../entities/user.js";
 import { PasswordService } from "./password.service.js";
+import { JwtTokenService } from "./jwt.service.js";
 
 @Injectable()
 export class AuthService {
@@ -11,6 +12,7 @@ export class AuthService {
         @InjectRepository(User)
         private readonly userRepository: Repository<User>,
         private readonly passwordService: PasswordService,
+        private readonly jwtTokenService: JwtTokenService
     ){}
 
     async signup(email:string,password:string){
@@ -47,10 +49,10 @@ export class AuthService {
         if(!isMacthed){
             throw new UnauthorizedException('Invalid credentials');
         }
-
+        const token = await this.jwtTokenService.signToken(user.id);
         return {
             messsage: 'Login successful',
-            token: 'your-auth-token',
+            token,
         }
     }
 }
