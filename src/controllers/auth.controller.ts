@@ -57,4 +57,24 @@ export class AuthController{
 
         return { accessToken};
     }
+
+    @Post('logout')
+    async logout(        
+        @Res({ passthrough: true }) res: Response,
+    @Req() req: Request,){
+        const refreshToken =req.cookies.refreshToken;
+
+        if(refreshToken){
+            await this.authService.logout(refreshToken);
+        }
+
+        //TODO: why does clear also need options?
+        res.clearCookie('refreshToken',{
+            httpOnly: true,
+            secure: true,
+            sameSite: 'strict',
+        });
+
+        return { message:'Logged out successfully'};
+    }
 }

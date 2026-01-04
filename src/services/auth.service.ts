@@ -121,7 +121,22 @@ export class AuthService {
         }
     }
 
-    //TODO: write logout function
+    async logout(refreshToken:string){
+
+        //TODO: no need of validation checks as refresh?
+        const { userId, sessionId } = await this.jwtTokenService.verifyRefreshToken(refreshToken);
+
+        const sessionRecord = await this.refreshTokenRepository.findOne({ where: { sessionId, userId } });
+
+        if (sessionRecord) {
+            sessionRecord.isRevoked = true;
+            await this.refreshTokenRepository.save(sessionRecord);
+        }
+
+        return {
+            message: 'Logged out successfully',
+        }
+    }
 
 
     private async revokeAllUserSessions(userId:string){
