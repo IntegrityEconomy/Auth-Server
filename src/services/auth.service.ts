@@ -2,7 +2,7 @@ import { Injectable, ConflictException, UnauthorizedException, ForbiddenExceptio
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 
-import { User } from "../entities/user.js";
+import { User } from "../entities/user.entity.js";
 import { JwtTokenService } from "./jwt.service.js";
 import { RefreshToken } from "../entities/refresh-token.entity.js";
 import { CryptoService } from "./crypto.service.js";

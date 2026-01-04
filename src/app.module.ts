@@ -9,20 +9,20 @@ import { AuthController } from './controllers/auth.controller.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
-      isGlobal:true,
+      isGlobal: true,
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
         url: configService.get('DATABASE_URL'),
         autoLoadEntities: true,
-        synchronize: configService.get('NODE_ENV','development') !== 'production',
-        logging: configService.get('NODE_ENV','development') !== 'production',
+        synchronize: false,
+        logging: configService.get('NODE_ENV', 'production') !== 'production',
         retryAttempts: configService.get('DB_RETRY_ATTEMPTS', 3),
         retryDelay: configService.get('DB_RETRY_DELAY', 2000),
       }),
-      inject: [ConfigService],
     }),
     EntitiesModule,
     ServicesModule,
@@ -30,4 +30,4 @@ import { AuthController } from './controllers/auth.controller.js';
   controllers: [AuthController],
   providers: [],
 })
-export class AppModule {}
+export class AppModule { }

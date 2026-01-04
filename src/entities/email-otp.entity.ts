@@ -1,5 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn } from "typeorm";
-import { User } from "./user.js";
+import { User } from "./user.entity.js";
 
 @Entity('email_otps')
 export class EmailOtp {

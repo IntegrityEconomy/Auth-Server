@@ -1,5 +1,5 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
-import { User } from "./user.js";
+import { User } from "./user.entity.js";
 
 @Entity('refresh_tokens')
 @Index('IDX_UNIQUE_SESSION_USER', ['sessionId', 'userId'], { unique: true })
