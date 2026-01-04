@@ -1,4 +1,5 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Post, Req, Res, UnauthorizedException } from "@nestjs/common";
+import type { Response, Request } from "express";
 
 import { SignupDto } from "../dto/signup.dto.js";
 import { AuthService } from "../services/auth.service.js";
@@ -18,9 +19,42 @@ export class AuthController{
     }
 
     @Post('login')
-    async login(@Body() body: LoginDto) {
-        console.log('login attempt for:', body);
+    async login(
+        @Body() body: LoginDto,
+        @Res({ passthrough: true }) res: Response,
+        @Req() req: Request,
+    ) {
       const { email, password } = body;
-      return await this.authService.login(email, password);
+      const { accessToken, refreshToken } = await this.authService.login(email, password, req.headers['user-agent'] || '');
+
+      //TODO: what is maxage when jwt already has? and what is path?
+      res.cookie('refreshToken', refreshToken , {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+      })
+      return {accessToken};
+    }
+
+    @Post('refresh')
+    async refresh(
+        @Res({ passthrough: true }) res: Response,
+        @Req() req: Request,
+    ){
+        const refreshToken =req.cookies.refreshToken;
+
+        if(!refreshToken){
+            throw new UnauthorizedException('Refresh token not found');
+        }
+
+        const { accessToken, refreshToken: newRefreshToken } = await this.authService.refresh(refreshToken);
+
+        res.cookie('refreshToken', newRefreshToken, {
+            httpOnly: true,
+            secure: true,
+            sameSite: 'strict',
+        })
+
+        return { accessToken};
     }
 }

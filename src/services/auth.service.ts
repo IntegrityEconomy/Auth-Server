@@ -1,30 +1,33 @@
-import { Injectable,ConflictException, UnauthorizedException } from "@nestjs/common";
+import { Injectable, ConflictException, UnauthorizedException, ForbiddenException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 
 import { User } from "../entities/user.js";
-import { PasswordService } from "./password.service.js";
 import { JwtTokenService } from "./jwt.service.js";
+import { RefreshToken } from "../entities/refresh-token.entity.js";
+import { CryptoService } from "./crypto.service.js";
 
 @Injectable()
 export class AuthService {
     constructor(
         @InjectRepository(User)
         private readonly userRepository: Repository<User>,
-        private readonly passwordService: PasswordService,
-        private readonly jwtTokenService: JwtTokenService
-    ){}
+        @InjectRepository(RefreshToken)
+        private readonly refreshTokenRepository: Repository<RefreshToken>,
+        private readonly jwtTokenService: JwtTokenService,
+        private readonly cryptoService: CryptoService
+    ) { }
 
-    async signup(email:string,password:string){
-        const existingUser = await this.userRepository.findOne({where:{email}});
+    async signup(email: string, password: string) {
+        const existingUser = await this.userRepository.findOne({ where: { email } });
 
-        if(existingUser){
+        if (existingUser) {
             throw new ConflictException('Email already Registered');
         }
 
-        const hashedPassword = await this.passwordService.hashPassword(password);
+        const hashedPassword = await this.cryptoService.hashData(password);
 
-        const user = this.userRepository.create({email,password: hashedPassword});
+        const user = this.userRepository.create({ email, password: hashedPassword });
 
         const savedUser = await this.userRepository.save(user);
 
@@ -37,22 +40,93 @@ export class AuthService {
 
     }
 
-    async login(email:string, password:string){
-        const user = await this.userRepository.findOne({where:{email}});
+    async login(email: string, password: string, deviceInfo: string) {
+        const user = await this.userRepository.findOne({ where: { email } });
 
-        if(!user){
+        if (!user) {
             throw new UnauthorizedException('Invalid credentials');
         }
 
-        const isMacthed = await this.passwordService.verifyPassword(user.password, password);
+        const isMacthed = await this.cryptoService.verifyData(user.password, password);
 
-        if(!isMacthed){
+        if (!isMacthed) {
             throw new UnauthorizedException('Invalid credentials');
         }
-        const token = await this.jwtTokenService.signToken(user.id);
+        const accessToken = await this.jwtTokenService.getAccessToken(user.id);
+
+        const refreshSessionId = this.cryptoService.generateRandomSesssionId();
+        const refreshToken = await this.jwtTokenService.getRefreshToken(user.id, refreshSessionId);
+
+        const hashedRefreshToken = await this.cryptoService.hashData(refreshToken);
+
+        const refreshTokenEntity = this.refreshTokenRepository.create({
+            userId: user.id,
+            sessionId: refreshSessionId,
+            hashedToken: hashedRefreshToken,
+            expriesAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 90), // 90 days
+            isRevoked: false,
+            deviceInfo: deviceInfo,
+        })
+
+        await this.refreshTokenRepository.save(refreshTokenEntity);
+
         return {
-            messsage: 'Login successful',
-            token,
+            accessToken,
+            refreshToken,
         }
     }
+
+    async refresh(refreshToken: string) {
+        //TODO write interfaces
+        let decoded:any;
+        try {
+            decoded = await this.jwtTokenService.verifyRefreshToken(refreshToken);
+        } catch (error) {
+            throw new UnauthorizedException('Invalid refresh token');
+        }
+
+        const { userId, sessionId } = decoded;
+
+        const sessionRecord = await this.refreshTokenRepository.findOne({ where: { sessionId, userId } });
+        //TODO: what to do relogin for all errors?
+        if (!sessionRecord || sessionRecord.isRevoked) {
+            throw new UnauthorizedException('Invalid refresh token');
+        }
+
+        if (sessionRecord.expriesAt < new Date()) {
+            throw new UnauthorizedException('Refresh token has expired');
+        }
+
+        const isTokenValid = await this.cryptoService.verifyData(sessionRecord.hashedToken,refreshToken);
+        if (!isTokenValid) {
+            await this.revokeAllUserSessions(userId);
+            throw new ForbiddenException('Security violation detected. Please login again.');
+        }
+
+        // TODO: when is revoked? if expire replace? refresh implies replce or revoke old and create new?
+        const newRefreshSessionId = this.cryptoService.generateRandomSesssionId();
+        const newRefreshToken = await this.jwtTokenService.getRefreshToken(userId, newRefreshSessionId);
+        const newHashesRefreshToken = await this.cryptoService.hashData(newRefreshToken);
+
+        sessionRecord.sessionId = newRefreshSessionId;
+        sessionRecord.hashedToken = newHashesRefreshToken;
+        
+        await this.refreshTokenRepository.save(sessionRecord);
+
+        const accessToken = await this.jwtTokenService.getAccessToken(userId);
+
+        return{
+            accessToken,
+            refreshToken: newRefreshToken,
+        }
+    }
+
+    //TODO: write logout function
+
+
+    private async revokeAllUserSessions(userId:string){
+        await this.refreshTokenRepository.update({userId}, {isRevoked: true});
+    }
+
+
 }
