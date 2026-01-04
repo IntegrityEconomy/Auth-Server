@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, UnauthorizedException, ForbiddenException } from "@nestjs/common";
+import { Injectable, ConflictException, UnauthorizedException, ForbiddenException, NotFoundException, BadRequestException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 
@@ -6,6 +6,7 @@ import { User } from "../entities/user.js";
 import { JwtTokenService } from "./jwt.service.js";
 import { RefreshToken } from "../entities/refresh-token.entity.js";
 import { CryptoService } from "./crypto.service.js";
+import { OtpService } from "./otp.service.js";
 
 @Injectable()
 export class AuthService {
@@ -15,6 +16,7 @@ export class AuthService {
         @InjectRepository(RefreshToken)
         private readonly refreshTokenRepository: Repository<RefreshToken>,
         private readonly jwtTokenService: JwtTokenService,
+        private readonly otpService: OtpService,
         private readonly cryptoService: CryptoService
     ) { }
 
@@ -31,6 +33,10 @@ export class AuthService {
 
         const savedUser = await this.userRepository.save(user);
 
+        const otp = await this.otpService.generateOtp(savedUser.id, savedUser.email);
+
+        //TODO: send email with otp and remove this
+
         //TODO: what is approtiate response
         return {
             message: 'User created successfully',
@@ -40,6 +46,38 @@ export class AuthService {
 
     }
 
+    async verifyEmail(email: string, otp: string) {
+        const user = await this.userRepository.findOne({ where: { email } });
+        if (!user) {
+            throw new NotFoundException('User not found');
+        }
+        if (user.emailVerified) {
+            throw new BadRequestException('Email already verified');
+        }
+        await this.otpService.verifyOtp(user.id, otp);
+        user.emailVerified = true;
+        await this.userRepository.save(user);
+        return {
+            message: 'Email verified successfully',
+        }
+    }
+
+    async resendOtp(email:string){
+        const user = await this.userRepository.findOne({ where: { email } });
+
+        if (!user) {
+            throw new NotFoundException('Email not registered');
+        }
+        if (user.emailVerified) {
+            throw new BadRequestException('Email already verified');
+        }
+        const otp = await this.otpService.generateOtp(user.id, user.email);
+        //TODO: send email with otp and remove this
+        return {
+            message : 'OTP sent successfully',
+        }
+    }
+    
     async login(email: string, password: string, deviceInfo: string) {
         const user = await this.userRepository.findOne({ where: { email } });
 
@@ -52,6 +90,11 @@ export class AuthService {
         if (!isMacthed) {
             throw new UnauthorizedException('Invalid credentials');
         }
+
+        if (!user.emailVerified) {
+            throw new ForbiddenException('Email not verified');
+        }
+      
         const accessToken = await this.jwtTokenService.getAccessToken(user.id);
 
         const refreshSessionId = this.cryptoService.generateRandomSesssionId();

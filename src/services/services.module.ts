@@ -8,10 +8,12 @@ import { User } from "../entities/user.js";
 import { JwtTokenService } from "./jwt.service.js";
 import { CryptoService } from "./crypto.service.js";
 import { RefreshToken } from "../entities/refresh-token.entity.js";
+import { EmailOtp } from "../entities/email-otp.entity.js";
+import { OtpService } from "./otp.service.js";
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User,RefreshToken]),ConfigModule,JwtModule],
-  providers: [AuthService, JwtTokenService,CryptoService],
+  imports: [TypeOrmModule.forFeature([User,RefreshToken,EmailOtp]),ConfigModule,JwtModule],
+  providers: [AuthService, JwtTokenService,CryptoService,OtpService],
   exports: [AuthService,JwtTokenService],
 })
 export class ServicesModule {}
