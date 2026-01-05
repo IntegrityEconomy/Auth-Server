@@ -1,0 +1,20 @@
+PORT=3000
+NODE_ENV=development
+FRONTEND_URL = http://localhost:8000
+
+DATABASE_URL=postgresql://user_name:password@host:port/database_name
+
+DB_RETRY_ATTEMPTS=3
+DB_RETRY_DELAY=2000
+
+# JWT
+JWT_ISSUER=https://auth.zentrais.com
+JWT_AUDIENCE=zentrais-services
+JWT_ACCESS_TOKEN_EXPIRIES_IN=10m
+JWT_REFRESH_TOKEN_EXPIRIES_IN=30d
+JWT_ACCESS_TOKEN_PRIVATE_KEY_PATH=./keys/access_token/private.pem
+JWT_ACCESS_TOKEN_PUBLIC_KEY_PATH=./keys/access_token/public.pem
+JWT_REFRESH_TOKEN_PRIVATE_KEY_PATH=./keys/refresh_token/private.pem
+JWT_REFRESH_TOKEN_PUBLIC_KEY_PATH=./keys/refresh_token/public.pem
+JWT_ACCESS_TOKEN_KEY_ID=key-2024-01
+JWT_REFRESH_TOKEN_KEY_ID=key-2024-01
