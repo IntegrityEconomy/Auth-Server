@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 
 import { EmailOtp } from "../entities/email-otp.entity.js";
 import { CryptoService } from "./crypto.service.js";
+import { EmailOtpPurpose, MAX_EMAIL_OTP_ATTEMPTS, MILLISECONDS_FOR_5_MINUTES } from "../utils/constants.js";
 
 @Injectable()
 export class OtpService {
@@ -13,29 +14,34 @@ export class OtpService {
         private readonly cryptoService: CryptoService
     ) { }
 
-    async generateOtp(userId: string, email: string): Promise<string> {
-        await this.emailOtpRepository.delete({ userId });
-
+    async generateOtp(userId: string, purpose: EmailOtpPurpose): Promise<string> {
+        //TODO : might need to handle race conditions here, for 2 same otp generation results in duplicate records or email order is not maintained 
         const otp = this.cryptoService.generateEmailOtp();
         const otpHash = await this.cryptoService.hashData(otp);
 
-        const otpRecord = this.emailOtpRepository.create({
+        await this.emailOtpRepository.upsert({
             userId,
-            otphash: otpHash,
-            expriesAt: new Date(Date.now() + 1000 * 60 * 5), // 5 minutes
-        })
-        await this.emailOtpRepository.save(otpRecord);
+            purpose,
+            otpHash,
+            expiresAt: new Date(Date.now() + MILLISECONDS_FOR_5_MINUTES),
+            attempts: 0,
+            maxAttempts: MAX_EMAIL_OTP_ATTEMPTS,
+            usedAt: null,
+        },
+            ['userId', 'purpose'],
+        );
 
         return otp;
     }
 
-    async verifyOtp(userId: string, otp: string): Promise<boolean> {
-        const otpRecord = await this.emailOtpRepository.findOne({ where: { userId } });
-        if (!otpRecord) {
-            throw new NotFoundException('OTP not found');
+    async verifyOtp(userId: string, purpose: EmailOtpPurpose, otp: string): Promise<boolean> {
+        //TODO : might need to handle race conditions here, for 2 wrong otp attempts result only 1 attempt 
+        const otpRecord = await this.emailOtpRepository.findOne({ where: { userId, purpose } });
+        if (!otpRecord || otpRecord.usedAt) {
+            throw new BadRequestException('Invalid OTP');
         }
 
-        if (otpRecord.expriesAt < new Date()) {
+        if (otpRecord.expiresAt < new Date()) {
             throw new BadRequestException('OTP has expired');
         }
 
@@ -43,12 +49,14 @@ export class OtpService {
             throw new BadRequestException('Too many attempts. Please request a new OTP.');
         }
 
-        const isOtpValid = await this.cryptoService.verifyData(otpRecord.otphash, otp);
+        const isOtpValid = await this.cryptoService.verifyData(otpRecord.otpHash, otp);
+
         if (!isOtpValid) {
-            otpRecord.attempts++;
-            await this.emailOtpRepository.save(otpRecord);
+            await this.emailOtpRepository.increment({userId,purpose}, 'attempts', 1);
             throw new BadRequestException('Invalid OTP');
         }
+        otpRecord.usedAt = new Date();
+        await this.emailOtpRepository.save(otpRecord);
 
         return true;
     }

@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { APP_FILTER } from '@nestjs/core';
 
 import { EntitiesModule } from './entities/entities.module.js';
 import { ServicesModule } from './services/services.module.js';
 import { AuthController } from './controllers/auth.controller.js';
+import { AllExceptionsFilter } from './utils/exception-handler.js';
 
 @Module({
   imports: [
@@ -28,6 +30,10 @@ import { AuthController } from './controllers/auth.controller.js';
     ServicesModule,
   ],
   controllers: [AuthController],
-  providers: [],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: AllExceptionsFilter
+    }],
 })
 export class AppModule { }

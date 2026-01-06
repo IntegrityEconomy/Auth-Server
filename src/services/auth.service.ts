@@ -7,6 +7,7 @@ import { JwtTokenService } from "./jwt.service.js";
 import { RefreshToken } from "../entities/refresh-token.entity.js";
 import { CryptoService } from "./crypto.service.js";
 import { OtpService } from "./otp.service.js";
+import { EmailOtpPurpose, MILLISECONDS_FOR_90_DAYS } from "../utils/constants.js";
 
 @Injectable()
 export class AuthService {
@@ -21,6 +22,7 @@ export class AuthService {
     ) { }
 
     async signup(email: string, password: string) {
+        //TODO: handle concurrancy race conditions where 2 clicks happen to signup and one leads to duplicate or if unique constarint -> error
         const existingUser = await this.userRepository.findOne({ where: { email } });
 
         if (existingUser) {
@@ -33,15 +35,13 @@ export class AuthService {
 
         const savedUser = await this.userRepository.save(user);
 
-        const otp = await this.otpService.generateOtp(savedUser.id, savedUser.email);
+        const otp = await this.otpService.generateOtp(savedUser.id, EmailOtpPurpose.VERIFY_EMAIL);
 
         //TODO: send email with otp and remove this
 
-        //TODO: what is approtiate response
         return {
             message: 'User created successfully',
-            userId: savedUser.id,
-            email: savedUser.email,
+            email: email,
         }
 
     }
@@ -54,7 +54,7 @@ export class AuthService {
         if (user.emailVerified) {
             throw new BadRequestException('Email already verified');
         }
-        await this.otpService.verifyOtp(user.id, otp);
+        await this.otpService.verifyOtp(user.id, EmailOtpPurpose.VERIFY_EMAIL, otp);
         user.emailVerified = true;
         await this.userRepository.save(user);
         return {
@@ -62,7 +62,7 @@ export class AuthService {
         }
     }
 
-    async resendOtp(email:string){
+    async resendOtp(email: string) {
         const user = await this.userRepository.findOne({ where: { email } });
 
         if (!user) {
@@ -71,13 +71,16 @@ export class AuthService {
         if (user.emailVerified) {
             throw new BadRequestException('Email already verified');
         }
-        const otp = await this.otpService.generateOtp(user.id, user.email);
-        //TODO: send email with otp and remove this
+
+        //TODO: can add server side rate limiting by using LastSentAt column and 30sec timeout
+        const otp = await this.otpService.generateOtp(user.id, EmailOtpPurpose.VERIFY_EMAIL);
+        //TODO: send email with otp 
         return {
-            message : 'OTP sent successfully',
+            message: 'OTP sent successfully',
+            email: email,
         }
     }
-    
+
     async login(email: string, password: string, deviceInfo: string) {
         const user = await this.userRepository.findOne({ where: { email } });
 
@@ -94,7 +97,7 @@ export class AuthService {
         if (!user.emailVerified) {
             throw new ForbiddenException('Email not verified');
         }
-      
+
         const accessToken = await this.jwtTokenService.getAccessToken(user.id);
 
         const refreshSessionId = this.cryptoService.generateRandomSesssionId();
@@ -106,7 +109,7 @@ export class AuthService {
             userId: user.id,
             sessionId: refreshSessionId,
             hashedToken: hashedRefreshToken,
-            expriesAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 90), // 90 days
+            expriesAt: new Date(Date.now() + MILLISECONDS_FOR_90_DAYS),
             isRevoked: false,
             deviceInfo: deviceInfo,
         })
@@ -121,7 +124,7 @@ export class AuthService {
 
     async refresh(refreshToken: string) {
         //TODO write interfaces
-        let decoded:any;
+        let decoded: any;
         try {
             decoded = await this.jwtTokenService.verifyRefreshToken(refreshToken);
         } catch (error) {
@@ -131,7 +134,6 @@ export class AuthService {
         const { userId, sessionId } = decoded;
 
         const sessionRecord = await this.refreshTokenRepository.findOne({ where: { sessionId, userId } });
-        //TODO: what to do relogin for all errors?
         if (!sessionRecord || sessionRecord.isRevoked) {
             throw new UnauthorizedException('Invalid refresh token');
         }
@@ -140,50 +142,53 @@ export class AuthService {
             throw new UnauthorizedException('Refresh token has expired');
         }
 
-        const isTokenValid = await this.cryptoService.verifyData(sessionRecord.hashedToken,refreshToken);
+        const isTokenValid = await this.cryptoService.verifyData(sessionRecord.hashedToken, refreshToken);
         if (!isTokenValid) {
             await this.revokeAllUserSessions(userId);
             throw new ForbiddenException('Security violation detected. Please login again.');
         }
 
-        // TODO: when is revoked? if expire replace? refresh implies replce or revoke old and create new?
-        const newRefreshSessionId = this.cryptoService.generateRandomSesssionId();
-        const newRefreshToken = await this.jwtTokenService.getRefreshToken(userId, newRefreshSessionId);
+        const newRefreshToken = await this.jwtTokenService.getRefreshToken(userId, sessionId);
         const newHashesRefreshToken = await this.cryptoService.hashData(newRefreshToken);
 
-        sessionRecord.sessionId = newRefreshSessionId;
         sessionRecord.hashedToken = newHashesRefreshToken;
-        
+        sessionRecord.lastUsedAt = new Date();
+
         await this.refreshTokenRepository.save(sessionRecord);
 
         const accessToken = await this.jwtTokenService.getAccessToken(userId);
 
-        return{
+        return {
             accessToken,
             refreshToken: newRefreshToken,
         }
     }
 
-    async logout(refreshToken:string){
+    async logout(refreshToken: string) {
 
-        //TODO: no need of validation checks as refresh?
-        const { userId, sessionId } = await this.jwtTokenService.verifyRefreshToken(refreshToken);
+        try {
+            const { userId, sessionId } = await this.jwtTokenService.verifyRefreshToken(refreshToken);
 
-        const sessionRecord = await this.refreshTokenRepository.findOne({ where: { sessionId, userId } });
+            const sessionRecord = await this.refreshTokenRepository.findOne({ where: { sessionId, userId } });
 
-        if (sessionRecord) {
-            sessionRecord.isRevoked = true;
-            await this.refreshTokenRepository.save(sessionRecord);
+            if (sessionRecord) {
+                sessionRecord.isRevoked = true;
+                await this.refreshTokenRepository.save(sessionRecord);
+            }
         }
-
+        catch {
+            // swallow errors intentionally:
+            // - token could be expired, invalid, missing, etc.
+            // - user still wants to be "logged out"
+        }
         return {
             message: 'Logged out successfully',
         }
     }
 
 
-    private async revokeAllUserSessions(userId:string){
-        await this.refreshTokenRepository.update({userId}, {isRevoked: true});
+    private async revokeAllUserSessions(userId: string) {
+        await this.refreshTokenRepository.update({ userId }, { isRevoked: true });
     }
 
 

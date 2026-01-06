@@ -11,8 +11,8 @@ const __dirname = dirname(__filename);
 
 const isCompiled = __dirname.includes('dist');
 
-const entitiesPath = join(__dirname, 'src', '**', `*.entity.${isCompiled ? 'js' : 'ts'}`);
-const migrationsPath = join(__dirname, 'src','migrations', `*.${isCompiled ? 'js' : 'ts'}`);
+const entitiesPath = join(__dirname,  '**', `*.entity.${isCompiled ? 'js' : 'ts'}`);
+const migrationsPath = join(__dirname, '**','migrations', `*.${isCompiled ? 'js' : 'ts'}`);
 
 export const AppDataSource = new DataSource({
   type: 'postgres',

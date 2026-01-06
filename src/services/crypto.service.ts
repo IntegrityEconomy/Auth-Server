@@ -1,17 +1,17 @@
 import { Injectable } from "@nestjs/common";
 import argon2 from "argon2";
-import { randomUUID } from "crypto";
+import { randomInt, randomUUID } from "crypto";
 
 @Injectable()
 export class CryptoService{
     generateRandomSesssionId(): string {
         return randomUUID();
       }
-    //TODO : add error handling
     async hashData(data:string): Promise<string>{
         const options = {
             type:  argon2.argon2id,
         }
+        //TODO: change to better perf hashing for tokens(SHA256)
         return await argon2.hash(data, options);
     }
 
@@ -20,10 +20,10 @@ export class CryptoService{
     }
 
     generateEmailOtp(length: number = 6): string{
-        const digits = '0123456789';
         let otp='';
+        //TODO: change to alphanumaric otp
         for(let i=0;i<length;i++){
-            otp += digits[Math.floor(Math.random() * 10)];
+            otp += randomInt(0, 10).toString();
         }
         return otp;
     }

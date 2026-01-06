@@ -32,5 +32,6 @@ export class RefreshToken{
     @Column({name:'device_info',nullable:true})
     deviceInfo:string;
 
-    
+    @Column({name:'last_used_at', type:'timestamp', nullable:true})
+    lastUsedAt:Date;
 }

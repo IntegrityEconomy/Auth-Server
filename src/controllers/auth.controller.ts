@@ -6,6 +6,7 @@ import { AuthService } from "../services/auth.service.js";
 import { LoginDto } from "../dto/login.dto.js";
 import { VerifyEmailDto } from "../dto/verify-email.dto.js";
 import { ResendOtpDto } from "../dto/resend-otp.dto.js";
+import { MILLISECONDS_FOR_30_DAYS } from "../utils/constants.js";
 
 @Controller('auth')
 export class AuthController {
@@ -15,7 +16,7 @@ export class AuthController {
     ) { }
 
     @Post('signup')
-    async signup(@Body() body: SignupDto) {
+    async signup(@Body() body: SignupDto) { //TODO: validate response and response type
         const { email, password } = body;
         return await this.authService.signup(email, password);
     }
@@ -41,11 +42,12 @@ export class AuthController {
         const { email, password } = body;
         const { accessToken, refreshToken } = await this.authService.login(email, password, req.headers['user-agent'] || '');
 
-        //TODO: what is maxage when jwt already has? and what is path?
         res.cookie('refreshToken', refreshToken, {
             httpOnly: true,
             secure: true,
             sameSite: 'strict',
+            maxAge: MILLISECONDS_FOR_30_DAYS,
+            path: '/auth/refresh',
         })
         return { accessToken };
     }
@@ -55,6 +57,7 @@ export class AuthController {
         @Res({ passthrough: true }) res: Response,
         @Req() req: Request,
     ) {
+        try{
         const refreshToken = req.cookies.refreshToken;
 
         if (!refreshToken) {
@@ -62,14 +65,24 @@ export class AuthController {
         }
 
         const { accessToken, refreshToken: newRefreshToken } = await this.authService.refresh(refreshToken);
-
+        
         res.cookie('refreshToken', newRefreshToken, {
             httpOnly: true,
             secure: true,
             sameSite: 'strict',
+            maxAge: MILLISECONDS_FOR_30_DAYS,
+            path: '/auth/refresh',
         })
 
         return { accessToken };
+    }
+    catch(error){
+        res.clearCookie('refreshToken', {
+            path: '/auth/refresh',
+          });
+    
+        throw error;
+    }
     }
 
     @Post('logout')
@@ -82,13 +95,12 @@ export class AuthController {
             await this.authService.logout(refreshToken);
         }
 
-        //TODO: why does clear also need options?
         res.clearCookie('refreshToken', {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'strict',
+            path: '/auth/refresh',
         });
 
         return { message: 'Logged out successfully' };
     }
+
+    //TODO: add forgot password and reset password..clear cookies and logout all
 }
