@@ -7,6 +7,7 @@ Zentrais Auth Service is a NestJS-based, security-focused authentication and aut
 
 - Email + password signup & login
 - Email verification via OTP
+- Password reset via OTP (forgot password flow)
 - Short-lived JWT access tokens (RS256)
 - Long-lived refresh tokens with rotation and theft detection
 - Secure session management, cookie-based refresh tokens
@@ -41,6 +42,13 @@ Zentrais Auth Service is a NestJS-based, security-focused authentication and aut
 - **Generate OTP** on signup
 - **Verify OTP** to mark email as verified
 - **Resend OTP** with attempt + time limits
+
+### Password Reset
+
+- **Forgot Password**: Request password reset OTP via email
+- **Reset Password**: Verify OTP and set new password
+- **Session Revocation**: All user sessions are revoked on password reset (forces re-login)
+- **Email Enumeration Protection**: Generic response prevents email discovery attacks
 
 ### Token Model
 
@@ -150,9 +158,18 @@ JWT_REFRESH_TOKEN_PUBLIC_KEY_PATH=./keys/refresh_token/public.pem
 
 JWT_ACCESS_TOKEN_KEY_ID=key-2024-01
 JWT_REFRESH_TOKEN_KEY_ID=key-2024-01
+
+# Email Configuration (SMTP)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-email@gmail.com
+SMTP_PASS=your-app-password
+SMTP_FROM=noreply@zentrais.com
+APP_NAME=Zentrais
 ```
 
-> Adjust DB URL, frontend URL, and paths as needed.
+> Adjust DB URL, frontend URL, Email App-password and paths as needed.
 
 ### 4. Generate RSA Keys
 
@@ -393,6 +410,64 @@ Behavior:
 
 ---
 
+#### 7. POST `/auth/forgot-password`
+
+**Request:**
+
+```json
+{
+  "email": "user@example.com"
+}
+```
+
+**Response (200):**
+
+```json
+{
+  "message": "If an account with that email exists, a password reset code has been sent."
+}
+```
+
+Behavior:
+- Finds user by email (if exists)
+- Generates OTP for password reset (`RESET_PASSWORD` purpose)
+- Sends OTP via email
+- Returns generic message regardless of whether user exists (prevents email enumeration)
+- OTP expires in 5 minutes
+
+**Security Note:** The response message is intentionally generic to prevent attackers from discovering which emails are registered in the system.
+
+---
+
+#### 8. POST `/auth/reset-password`
+
+**Request:**
+
+```json
+{
+  "email": "user@example.com",
+  "otp": "123456",
+  "newPassword": "NewSecurePass123!"
+}
+```
+
+**Response (200):**
+
+```json
+{
+  "message": "Password reset successfully. Please login with your new password."
+}
+```
+
+Behavior:
+- Finds user by email
+- Verifies OTP for `RESET_PASSWORD` purpose
+- Hashes new password with Argon2id
+- Updates user password
+- **Revokes all refresh token sessions** (forces re-login on all devices)
+- Returns success message
+---
+
 ## Data Model
 
 ### `users`
@@ -421,12 +496,16 @@ Composite uniqueness:
 
 - `id` (uuid, PK)
 - `userId` (FK → users.id)
-- `purpose` (enum: e.g., `VERIFY_EMAIL`)
+- `purpose` (enum: `VERIFY_EMAIL` or `RESET_PASSWORD`)
 - `otpHash` (hash of OTP)
 - `expiresAt`
 - `attempts` / `maxAttempts`
 - `usedAt` (nullable)
 - `createdAt` / `updatedAt`
+
+**OTP Purposes:**
+- `VERIFY_EMAIL`: Used for email verification during signup
+- `RESET_PASSWORD`: Used for password reset flow
 
 ---
 
@@ -494,6 +573,13 @@ Composite uniqueness:
    - On app load, optionally call `POST /auth/refresh` once:
      - If success: set `accessToken` in memory
      - If fail: remain unauthenticated
+
+5. **Password Reset Flow**
+   - User clicks "Forgot Password" → Call `POST /auth/forgot-password` with email
+   - User receives OTP via email
+   - User enters OTP + new password → Call `POST /auth/reset-password`
+   - On success: Clear any stored tokens, redirect to login
+   - User logs in with new password
 
 ---
 
@@ -677,7 +763,22 @@ npm run migration:show:prod
 
 - name: Start application
   run: npm run start:prod
+  env:
+    DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    SMTP_USER: ${{ secrets.SMTP_USER }}
+    SMTP_PASS: ${{ secrets.SMTP_PASS }}  # App password for email
+    JWT_ACCESS_TOKEN_PRIVATE_KEY_PATH: ${{ secrets.JWT_ACCESS_TOKEN_PRIVATE_KEY_PATH }}
+    JWT_REFRESH_TOKEN_PRIVATE_KEY_PATH: ${{ secrets.JWT_REFRESH_TOKEN_PRIVATE_KEY_PATH }}
+    # ... other secrets
 ```
+
+**Required Secrets for CI/CD:**
+- `DATABASE_URL`: PostgreSQL connection string
+- `SMTP_USER`: Email account for sending OTPs
+- `SMTP_PASS`: **App Password** (generate from email provider, not regular password)
+- JWT key paths (or key contents as secrets)
+- `FRONTEND_URL`: Frontend domain for CORS
+- Other environment variables as needed
 
 > **Best Practice:** Run migrations as a separate deployment step before starting the application. This ensures the database schema is up-to-date before the service starts accepting requests.
 
@@ -687,30 +788,9 @@ npm run migration:show:prod
 - Secure TLS termination (HTTPS)
 - Keys stored securely (e.g. mounted secrets, KMS)
 - Proper `FRONTEND_URL`, CORS origin must be exact
+- `SMTP_USER`: Email account for sending OTPs
+- `SMTP_PASS`: **App Password** (not regular password) for Gmail/email provider
 
-
-### Example Dockerfile (outline)
-
-_Not included in repo, but a good pattern:_
-
-```dockerfile
-FROM node:18-alpine AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-
-FROM node:18-alpine AS runtime
-WORKDIR /app
-ENV NODE_ENV=production
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY --from=build /app/dist ./dist
-COPY .env ./
-COPY keys ./keys
-CMD ["node", "dist/main.js"]
-```
 
 ### Health Checks
 
