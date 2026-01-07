@@ -29,7 +29,7 @@ export class EmailService {
   
       const subject = `${appName} - Email Verification Code`;
   
-      const htmlContent = this.getOtpEmailTemplate(otp, appName);
+      const htmlContent = this.getOtpEmailTemplate(otp);
   
       try {
         await this.transporter.sendMail({
@@ -47,9 +47,7 @@ export class EmailService {
       }
     }
   
-    private getOtpEmailTemplate(otp: string, appName: string): string {
-      const purposeText =  'verify your email address' ;
-  
+    private getOtpEmailTemplate(otp: string): string {
       return `
         <!DOCTYPE html>
         <html>
@@ -60,9 +58,9 @@ export class EmailService {
           </head>
           <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background-color: #f4f4f4; padding: 20px; border-radius: 5px;">
-              <h2 style="color: #2c3e50; margin-top: 0;">${appName} Verification Code</h2>
+              <h2 style="color: #2c3e50; margin-top: 0;">Zentrais Verification Code</h2>
               <p>Hello,</p>
-              <p>Use the following code to ${purposeText}:</p>
+              <p>Use the following code to verify your email address:</p>
               <div style="background-color: #ffffff; border: 2px dashed #3498db; border-radius: 5px; padding: 20px; text-align: center; margin: 20px 0;">
                 <h1 style="color: #3498db; font-size: 32px; letter-spacing: 5px; margin: 0;">${otp}</h1>
               </div>
