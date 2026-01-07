@@ -3,7 +3,7 @@ import { User } from "./user.entity.js";
 import { EmailOtpPurpose, MAX_EMAIL_OTP_ATTEMPTS } from "../utils/constants.js";
 
 @Entity('email_otps')
-@Index('idx_email_otps_user_purpose', ['userId', 'purpose', 'createdAt'])
+@Index('idx_email_otps_user_purpose', ['userId', 'purpose'], { unique: true })
 export class EmailOtp {
     @PrimaryGeneratedColumn('uuid')
     id: string;

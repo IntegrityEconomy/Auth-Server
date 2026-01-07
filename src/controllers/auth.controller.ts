@@ -47,7 +47,7 @@ export class AuthController {
             secure: true,
             sameSite: 'strict',
             maxAge: MILLISECONDS_FOR_30_DAYS,
-            path: '/auth/refresh',
+            path: '/auth',
         })
         return { accessToken };
     }
@@ -71,14 +71,14 @@ export class AuthController {
             secure: true,
             sameSite: 'strict',
             maxAge: MILLISECONDS_FOR_30_DAYS,
-            path: '/auth/refresh',
+            path: '/auth',
         })
 
         return { accessToken };
     }
     catch(error){
         res.clearCookie('refreshToken', {
-            path: '/auth/refresh',
+            path: '/auth',
           });
     
         throw error;
@@ -96,7 +96,7 @@ export class AuthController {
         }
 
         res.clearCookie('refreshToken', {
-            path: '/auth/refresh',
+            path: '/auth',
         });
 
         return { message: 'Logged out successfully' };

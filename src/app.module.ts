@@ -7,6 +7,7 @@ import { EntitiesModule } from './entities/entities.module.js';
 import { ServicesModule } from './services/services.module.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { AllExceptionsFilter } from './utils/exception-handler.js';
+import { AppController } from './app.controller.js';
 
 @Module({
   imports: [
@@ -29,7 +30,7 @@ import { AllExceptionsFilter } from './utils/exception-handler.js';
     EntitiesModule,
     ServicesModule,
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AppController],
   providers: [
     {
       provide: APP_FILTER,
