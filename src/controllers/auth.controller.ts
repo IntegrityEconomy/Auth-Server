@@ -7,6 +7,8 @@ import { LoginDto } from "../dto/login.dto.js";
 import { VerifyEmailDto } from "../dto/verify-email.dto.js";
 import { ResendOtpDto } from "../dto/resend-otp.dto.js";
 import { MILLISECONDS_FOR_30_DAYS } from "../utils/constants.js";
+import { ForgotPasswordDto } from "../dto/forgot-password.dto.js";
+import { ResetPasswordDto } from "../dto/reset-password.dto.js";
 
 @Controller('auth')
 export class AuthController {
@@ -57,32 +59,32 @@ export class AuthController {
         @Res({ passthrough: true }) res: Response,
         @Req() req: Request,
     ) {
-        try{
-        const refreshToken = req.cookies.refreshToken;
+        try {
+            const refreshToken = req.cookies.refreshToken;
 
-        if (!refreshToken) {
-            throw new UnauthorizedException('Refresh token not found');
+            if (!refreshToken) {
+                throw new UnauthorizedException('Refresh token not found');
+            }
+
+            const { accessToken, refreshToken: newRefreshToken } = await this.authService.refresh(refreshToken);
+
+            res.cookie('refreshToken', newRefreshToken, {
+                httpOnly: true,
+                secure: true,
+                sameSite: 'strict',
+                maxAge: MILLISECONDS_FOR_30_DAYS,
+                path: '/auth',
+            })
+
+            return { accessToken };
         }
+        catch (error) {
+            res.clearCookie('refreshToken', {
+                path: '/auth',
+            });
 
-        const { accessToken, refreshToken: newRefreshToken } = await this.authService.refresh(refreshToken);
-        
-        res.cookie('refreshToken', newRefreshToken, {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'strict',
-            maxAge: MILLISECONDS_FOR_30_DAYS,
-            path: '/auth',
-        })
-
-        return { accessToken };
-    }
-    catch(error){
-        res.clearCookie('refreshToken', {
-            path: '/auth',
-          });
-    
-        throw error;
-    }
+            throw error;
+        }
     }
 
     @Post('logout')
@@ -102,5 +104,24 @@ export class AuthController {
         return { message: 'Logged out successfully' };
     }
 
-    //TODO: add forgot password and reset password..clear cookies and logout all
+    @Post('forgot-password')
+    async forgotPassword(@Body() body: ForgotPasswordDto) {
+        const { email } = body;
+        return await this.authService.forgotPassword(email);
+    }
+
+    @Post('reset-password')
+    async resetPassword(
+        @Body() body: ResetPasswordDto,
+        @Res({ passthrough: true }) res: Response
+    ) {
+        const { email, otp, newPassword } = body;
+        const response = await this.authService.resetPassword(email, otp, newPassword);
+
+        res.clearCookie('refreshToken', {
+            path: '/auth',
+        });
+
+        return response;
+    }
 }

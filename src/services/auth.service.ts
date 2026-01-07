@@ -80,7 +80,7 @@ export class AuthService {
 
         //TODO: can add server side rate limiting by using LastSentAt column and 30sec timeout
         const otp = await this.otpService.generateOtp(user.id, EmailOtpPurpose.VERIFY_EMAIL);
-        
+
         try {
             await this.emailService.sendOtpEmail(email, otp);
         } catch (error) {
@@ -203,5 +203,40 @@ export class AuthService {
         await this.refreshTokenRepository.update({ userId }, { isRevoked: true });
     }
 
+    async forgotPassword(email: string) {
+        const user = await this.userRepository.findOne({ where: { email } });
+        if (user) {
+            const otp = await this.otpService.generateOtp(user.id, EmailOtpPurpose.RESET_PASSWORD);
 
+            try {
+                await this.emailService.sendOtpEmail(email, otp);
+            } catch (error) {
+                throw new Error('failed to send email. Please try resending.');
+            }
+        }
+        // Don't reveal if email exists or not (security best practice)
+        // Return success message even if user doesn't exist
+        return {
+            message: 'If an account with that email exists, a password reset code has been sent.',
+        };
+    }
+
+    async resetPassword(email: string, otp: string, newPassword: string) {
+        const user = await this.userRepository.findOne({ where: { email } });
+        if (!user){
+            throw new NotFoundException('User not found');
+        }
+
+        await this.otpService.verifyOtp(user.id, EmailOtpPurpose.RESET_PASSWORD, otp);
+        
+        user.password= await this.cryptoService.hashData(newPassword);
+
+        await this.userRepository.save(user);
+
+        await this.revokeAllUserSessions(user.id);
+
+        return {
+            message: 'Password reset successfully. Please login with your new password.',
+        }
+    }
 }
