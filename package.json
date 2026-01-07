@@ -14,23 +14,18 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-
     "migration:generate": "typeorm-ts-node-esm -d ormconfig.ts migration:generate  src/migrations/migration",
-    
     "migration:run:local": "typeorm-ts-node-esm migration:run -d ormconfig.ts",
     "migration:revert": "typeorm-ts-node-esm migration:revert -d ormconfig.ts",
     "migration:show": "typeorm-ts-node-esm migration:show -d ormconfig.ts",
-
     "migration:run:prod": "typeorm migration:run -d dist/ormconfig.js",
     "migration:revert:prod": "typeorm migration:revert -d dist/ormconfig.js",
     "migration:show:prod": "typeorm migration:show -d dist/ormconfig.js"
-
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",
@@ -45,6 +40,7 @@
     "cookie-parser": "^1.4.7",
     "jose": "^6.1.3",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^7.0.12",
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -62,6 +58,7 @@
     "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.19.3",
+    "@types/nodemailer": "^7.0.4",
     "@types/supertest": "^6.0.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",

@@ -8,6 +8,7 @@ import { RefreshToken } from "../entities/refresh-token.entity.js";
 import { CryptoService } from "./crypto.service.js";
 import { OtpService } from "./otp.service.js";
 import { EmailOtpPurpose, MILLISECONDS_FOR_90_DAYS } from "../utils/constants.js";
+import { EmailService } from "./email.service.js";
 
 @Injectable()
 export class AuthService {
@@ -18,7 +19,8 @@ export class AuthService {
         private readonly refreshTokenRepository: Repository<RefreshToken>,
         private readonly jwtTokenService: JwtTokenService,
         private readonly otpService: OtpService,
-        private readonly cryptoService: CryptoService
+        private readonly cryptoService: CryptoService,
+        private readonly emailService: EmailService
     ) { }
 
     async signup(email: string, password: string) {
@@ -37,7 +39,11 @@ export class AuthService {
 
         const otp = await this.otpService.generateOtp(savedUser.id, EmailOtpPurpose.VERIFY_EMAIL);
 
-        //TODO: send email with otp and remove this
+        try {
+            await this.emailService.sendOtpEmail(email, otp);
+        } catch (error) {
+            throw new Error('failed to send email. Please try resending.');
+        }
 
         return {
             message: 'User created successfully',
@@ -74,7 +80,13 @@ export class AuthService {
 
         //TODO: can add server side rate limiting by using LastSentAt column and 30sec timeout
         const otp = await this.otpService.generateOtp(user.id, EmailOtpPurpose.VERIFY_EMAIL);
-        //TODO: send email with otp 
+        
+        try {
+            await this.emailService.sendOtpEmail(email, otp);
+        } catch (error) {
+            throw new Error('failed to send email. Please try resending.');
+        }
+
         return {
             message: 'OTP sent successfully',
             email: email,

@@ -10,10 +10,11 @@ import { CryptoService } from "./crypto.service.js";
 import { RefreshToken } from "../entities/refresh-token.entity.js";
 import { EmailOtp } from "../entities/email-otp.entity.js";
 import { OtpService } from "./otp.service.js";
+import { EmailService } from "./email.service.js";
 
 @Module({
   imports: [TypeOrmModule.forFeature([User,RefreshToken,EmailOtp]),ConfigModule,JwtModule],
-  providers: [AuthService, JwtTokenService,CryptoService,OtpService],
+  providers: [AuthService, JwtTokenService,CryptoService,OtpService,EmailService],
   exports: [AuthService,JwtTokenService],
 })
 export class ServicesModule {}
